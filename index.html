@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<!-- HOOLIGAN © 2026 Alexandros Touloupis. Με επιφύλαξη παντός δικαιώματος. -->
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Alexandros Touloupis">
+<title>HOOLIGAN | Alexandros Touloupis</title>
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;700&family=Sofia+Sans+Extra+Condensed:wght@900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#ece8ff;--card:#fff;--ink:#1b1147;--pink:#ff2e7e;--sun:#ffd60a;--blue:#3a1fd1}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#160b45;--card:#261668;--ink:#f7f4ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px 'Sofia Sans',system-ui,sans-serif;text-align:center}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font:900 clamp(72px,22vw,150px)/.85 'Sofia Sans Extra Condensed',Impact,sans-serif;margin:12px 0;color:var(--sun);text-shadow:4px 4px 0 var(--pink),8px 8px 0 var(--blue);transform:rotate(-4deg)}
+.card{background:var(--card);border:3px solid var(--blue);border-radius:24px;padding:18px;margin:18px 0}
+button{font:700 18px 'Sofia Sans',sans-serif;border:0;border-radius:14px;padding:12px 18px;margin:5px;background:var(--sun);color:#1b1147;box-shadow:0 5px 0 #a85d00;cursor:pointer}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #a85d00}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+button:disabled{opacity:.35;cursor:default}
+input{font:18px 'Sofia Sans',sans-serif;width:100%;padding:12px;margin:5px 0;border-radius:12px;border:2px solid var(--blue)}
+#dice{display:flex;justify-content:center;gap:8px;margin:14px 0}
+.die{width:18%;max-width:84px;aspect-ratio:1;margin:0;padding:10%;padding:8px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);background:#fff;box-shadow:0 6px 0 #9a8fd0;opacity:1!important}
+.die i{border-radius:50%;margin:8%}
+.die i.on{background:#1b1147}
+.die.held{background:var(--pink);transform:translateY(-10px)}
+.die.held i.on{background:#fff}
+.roll{animation:spin .45s ease-out}
+@keyframes spin{from{transform:rotate(-200deg) scale(.5)}}
+@media(prefers-reduced-motion:reduce){.roll{animation:none}}
+.table{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px;border-bottom:1px solid #8b7bd5}
+tr.now{background:#ff2e7e44}
+footer{padding:20px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>HOOLIGAN</h1>
+<p>Ένα παιχνίδι με ζάρια του <b>Alexandros Touloupis</b></p>
+<div class="card" id="app"></div>
+<div class="card table" id="board" hidden></div>
+<footer>© 2026 Alexandros Touloupis. Με επιφύλαξη παντός δικαιώματος.</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const CATS=['1','2','3','4','5','6','H'];
+const rnd=()=>1+Math.floor(Math.random()*6);
+const esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+let names=[],order=[],score={},turn=0,T;
+
+function setup(n){
+  $('#board').hidden=true;
+  let h='<h2>Πόσοι παίκτες;</h2>'+[2,3,4,5].map(i=>`<button onclick="setup(${i})">${i}</button>`).join('');
+  if(n){
+    for(let i=1;i<=n;i++)h+=`<input maxlength="14" placeholder="Όνομα παίκτη ${i}" aria-label="Όνομα παίκτη ${i}">`;
+    h+='<p id="err" role="alert"></p><button onclick="start()">Ξεκίνα το παιχνίδι</button>';
+  }
+  $('#app').innerHTML=h;
+}
+function start(){
+  const v=[...document.querySelectorAll('input')].map(i=>i.value.trim());
+  if(v.includes(''))return $('#err').textContent='Συμπλήρωσε όλα τα ονόματα.';
+  if(new Set(v).size<v.length)return $('#err').textContent='Κάθε παίκτης θέλει διαφορετικό όνομα.';
+  names=v;
+  const s=Math.floor(Math.random()*v.length);
+  order=[...v.slice(s),...v.slice(0,s)];
+  score=Object.create(null);
+  v.forEach(p=>score[p]={Total:0});
+  turn=0;
+  newTurn();
+}
+const player=()=>order[turn%order.length];
+const left=()=>CATS.filter(c=>!(c in score[player()]));
+
+function newTurn(){
+  T={dice:[1,2,3,4,5],held:[false,false,false,false,false],roll:0,cat:null,sum:0,done:false,msg:turn?'':'Κληρώθηκες να ξεκινήσεις!'};
+  board();
+  draw();
+}
+function roll(){
+  T.dice=T.dice.map((d,i)=>T.held[i]?d:rnd());
+  T.roll++;
+  T.msg='';
+  const moved=T.held.map(h=>!h);
+  if(!T.cat&&left().length==1)T.cat=left()[0];
+  if(T.cat)evaluate();
+  draw(moved);
+}
+function delay(){
+  T.roll=1;
+  T.dice=T.dice.map(rnd);
+  T.roll=2;
+  T.msg='Καθυστέρηση! Τώρα διάλεξε κατηγορία.';
+  T.delayed=true;
+  draw([1,1,1,1,1]);
+}
+function choose(c){
+  T.cat=c;
+  T.msg='';
+  evaluate();
+  draw();
+}
+function evaluate(){
+  if(T.cat=='H'){
+    T.dice.sort();
+    T.held=T.held.map(()=>false);
+    const s=T.dice.join('');
+    if(s=='12345'||s=='23456')finish(20,'HOOLIGAN! +20 πόντοι 🎉');
+    else if(T.roll==3)finish(0,'Δεν έκανες HOOLIGAN. 0 πόντοι.');
+    else T.msg='Πάτα τα ζάρια που θα κρατήσεις (διαφορετικοί αριθμοί, έως 4).';
+    return;
+  }
+  const n=+T.cat;
+  T.dice.forEach((d,i)=>{if(!T.held[i]&&d==n){T.held[i]=true;T.sum++}});
+  if(T.roll==3)return finish(T.sum*n,`${T.sum} × ${n} = ${T.sum*n} πόντοι`);
+  T.msg=`Κρατήθηκαν: ${T.sum} × ${n}`;
+  if(T.held.every(Boolean)){
+    T.held=T.held.map(()=>false);
+    T.msg='BONUS! Ξαναρίχνεις και τα 5 ζάρια 🔥';
+  }
+}
+function keep(i){
+  if(T.cat!='H'||T.done)return;
+  if(!T.held[i]){
+    if(T.held.filter(Boolean).length==4||T.dice.some((d,j)=>T.held[j]&&d==T.dice[i]))return;
+  }
+  T.held[i]=!T.held[i];
+  draw();
+}
+function finish(points,msg){
+  const s=score[player()];
+  s[T.cat]=points;
+  s.Total+=points;
+  T.done=true;
+  T.msg=msg;
+  board();
+}
+function next(){
+  turn++;
+  if(turn<7*order.length)return newTurn();
+  const max=Math.max(...names.map(p=>score[p].Total));
+  const w=names.filter(p=>score[p].Total==max).map(esc);
+  $('#app').innerHTML=`<h2>🏆 ${w.length>1?'Ισοπαλία: ':'Νικητής: '}${w.join(', ')}</h2><p>με ${max} πόντους</p><button onclick="setup()">Νέο παιχνίδι</button>`;
+}
+const PIPS=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
+function draw(moved=[]){
+  const last=left().length==1&&!T.done;
+  let h=`<h2>Γύρος ${Math.floor(turn/order.length)+1} από 7: ${esc(player())}</h2><p>${T.roll?`Ριξιά ${T.roll} από 3`:last?'Τελευταίος γύρος, η κατηγορία επιλέγεται αυτόματα.':'Έτοιμος;'}</p><div id="dice">`;
+  h+=T.dice.map((d,i)=>`<button class="die ${T.held[i]?'held':''} ${moved[i]?'roll':''}" onclick="keep(${i})" aria-label="Ζάρι ${T.roll?d:''}" aria-pressed="${T.held[i]}">${[...Array(9)].map((_,p)=>`<i class="${T.roll&&PIPS[d-1].includes(p)?'on':''}"></i>`).join('')}</button>`).join('');
+  h+=`</div><p role="status"><b>${T.msg}</b></p>`;
+  if(T.done)h+='<button onclick="next()">Συνέχεια</button>';
+  else if(!T.roll)h+='<button onclick="roll()">Ρίξε τα ζάρια (Enter)</button>';
+  else if(!T.cat){
+    h+='<p>Διάλεξε κατηγορία:</p>'+CATS.map(c=>`<button ${left().includes(c)?'':'disabled'} onclick="choose('${c}')">${c}</button>`).join('');
+    if(!T.delayed)h+='<br><button onclick="delay()">D: καθυστέρηση (ξαναρίχνω)</button>';
+  }else h+=`<button onclick="roll()">Ρίξε ${T.held.filter(x=>!x).length} ζάρια (Enter)</button>`;
+  $('#app').innerHTML=h;
+  if(T.done||!T.roll||T.cat)$('#app > button')?.focus({preventScroll:true});
+}
+function board(){
+  $('#board').hidden=false;
+  $('#board').innerHTML='<table><tr><th>Παίκτης</th>'+CATS.map(c=>`<th>${c}</th>`).join('')+'<th>Σύνολο</th></tr>'+names.map(p=>`<tr class="${p==player()?'now':''}"><td>${esc(p)}</td>${CATS.map(c=>`<td>${score[p][c]??'-'}</td>`).join('')}<td><b>${score[p].Total}</b></td></tr>`).join('')+'</table>';
+}
+setup();
+</script>
+</body>
+</html>
