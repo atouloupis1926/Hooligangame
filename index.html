@@ -21,14 +21,21 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-o
 button:disabled{opacity:.35;cursor:default}
 input{font:18px 'Sofia Sans',sans-serif;width:100%;padding:12px;margin:5px 0;border-radius:12px;border:2px solid var(--blue)}
 #dice{display:flex;justify-content:center;gap:8px;margin:14px 0}
-.die{width:18%;max-width:84px;aspect-ratio:1;margin:0;padding:10%;padding:8px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);background:#fff;box-shadow:0 6px 0 #9a8fd0;opacity:1!important}
-.die i{border-radius:50%;margin:8%}
-.die i.on{background:#1b1147}
-.die.held{background:var(--pink);transform:translateY(-10px)}
-.die.held i.on{background:#fff}
-.roll{animation:spin .45s ease-out}
-@keyframes spin{from{transform:rotate(-200deg) scale(.5)}}
-@media(prefers-reduced-motion:reduce){.roll{animation:none}}
+.die{--s:min(14vw,72px);width:var(--s);height:var(--s);margin:8px 3px 16px;padding:0;background:none;box-shadow:none;perspective:400px;opacity:1!important}
+.die:active{box-shadow:none}
+.cube{display:block;position:relative;width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(-18deg) rotateY(18deg) rotateX(var(--x)) rotateY(var(--y))}
+.face{position:absolute;inset:0;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:8%;border-radius:18%;background:#fff;border:2px solid #9a8fd0}
+.face i{border-radius:50%;margin:8%}
+.face i.on{background:#1b1147}
+.held .face{background:var(--pink);border-color:#a8104c}
+.held .face i.on{background:#fff}
+.die.held{transform:translateY(-10px)}
+.roll .cube{animation:spin .9s cubic-bezier(.2,.8,.3,1.1)}
+@keyframes spin{from{transform:rotateX(-18deg) rotateY(18deg) rotateX(calc(var(--x) - 720deg)) rotateY(calc(var(--y) - 720deg))}}
+.conf{position:fixed;top:-20px;width:10px;height:16px;pointer-events:none;animation:fall 3s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(900deg)}}
+#snd{position:fixed;top:8px;right:8px;padding:8px 12px}
+@media(prefers-reduced-motion:reduce){.roll .cube{animation:none}.conf{display:none}}
 .table{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 td,th{padding:6px;border-bottom:1px solid #8b7bd5}
@@ -37,6 +44,7 @@ footer{padding:20px;font-weight:700}
 </style>
 </head>
 <body>
+<button id="snd" aria-label="Ήχος" onclick="mute=!mute;this.textContent=mute?'🔇':'🔊'">🔊</button>
 <main>
 <h1>HOOLIGAN</h1>
 <p>Ένα παιχνίδι με ζάρια του <b>Alexandros Touloupis</b></p>
@@ -51,6 +59,32 @@ const rnd=()=>1+Math.floor(Math.random()*6);
 const esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 let names=[],order=[],score={},turn=0,T;
 
+let mute=false,ac;
+function beep(f,at=0,len=.06){
+  if(mute)return;
+  try{
+    ac=ac||new AudioContext();
+    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;
+    o.type='triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(.15,t);
+    g.gain.exponentialRampToValueAtTime(.001,t+len);
+    o.connect(g).connect(ac.destination);
+    o.start(t);o.stop(t+len);
+  }catch(e){}
+}
+const rattle=()=>{for(let i=0;i<9;i++)beep(150+Math.random()*500,i*.07)};
+const fanfare=()=>[523,659,784,1047].forEach((f,i)=>beep(f,.9+i*.14,.3));
+function party(){
+  for(let i=0;i<120;i++){
+    const c=document.createElement('div');
+    c.className='conf';
+    c.style.cssText=`left:${Math.random()*100}vw;background:${['#ff2e7e','#ffd60a','#3a1fd1','#22d3a5'][i%4]};animation-delay:${Math.random()*1.5}s`;
+    document.body.append(c);
+    setTimeout(()=>c.remove(),5000);
+  }
+}
+const ROT=[[0,0],[0,-90],[-90,0],[90,0],[0,90],[0,180]];
+const face=v=>`<span class="face" style="transform:${['','rotateY(90deg)','rotateX(90deg)','rotateX(-90deg)','rotateY(-90deg)','rotateY(180deg)'][v]} translateZ(calc(var(--s) / 2))">${[...Array(9)].map((_,p)=>`<i class="${PIPS[v].includes(p)?'on':''}"></i>`).join('')}</span>`;
 function setup(n){
   $('#board').hidden=true;
   let h='<h2>Πόσοι παίκτες;</h2>'+[2,3,4,5].map(i=>`<button onclick="setup(${i})">${i}</button>`).join('');
@@ -83,6 +117,7 @@ function newTurn(){
 function roll(){
   T.dice=T.dice.map((d,i)=>T.held[i]?d:rnd());
   T.roll++;
+  rattle();
   T.msg='';
   const moved=T.held.map(h=>!h);
   if(!T.cat&&left().length==1)T.cat=left()[0];
@@ -90,6 +125,7 @@ function roll(){
   draw(moved);
 }
 function delay(){
+  rattle();
   T.roll=1;
   T.dice=T.dice.map(rnd);
   T.roll=2;
@@ -105,9 +141,7 @@ function choose(c){
 }
 function evaluate(){
   if(T.cat=='H'){
-    T.dice.sort();
-    T.held=T.held.map(()=>false);
-    const s=T.dice.join('');
+    const s=[...T.dice].sort().join('');
     if(s=='12345'||s=='23456')finish(20,'HOOLIGAN! +20 πόντοι 🎉');
     else if(T.roll==3)finish(0,'Δεν έκανες HOOLIGAN. 0 πόντοι.');
     else T.msg='Πάτα τα ζάρια που θα κρατήσεις (διαφορετικοί αριθμοί, έως 4).';
@@ -125,15 +159,20 @@ function evaluate(){
 function keep(i){
   if(T.cat!='H'||T.done)return;
   if(!T.held[i]){
-    if(T.held.filter(Boolean).length==4||T.dice.some((d,j)=>T.held[j]&&d==T.dice[i]))return;
+    if(T.held.filter(Boolean).length==4||T.dice.some((d,j)=>T.held[j]&&d==T.dice[i])){
+      T.msg='Κρατάς διαφορετικούς αριθμούς, έως 4 ζάρια.';
+      return draw();
+    }
   }
   T.held[i]=!T.held[i];
+  T.msg='Τα ροζ ζάρια μένουν. Πάτα ξανά ένα για να το αφήσεις.';
   draw();
 }
 function finish(points,msg){
   const s=score[player()];
   s[T.cat]=points;
   s.Total+=points;
+  if(T.cat=='H'&&points)fanfare(),party();
   T.done=true;
   T.msg=msg;
   board();
@@ -142,6 +181,7 @@ function next(){
   turn++;
   if(turn<7*order.length)return newTurn();
   const max=Math.max(...names.map(p=>score[p].Total));
+  fanfare();party();
   const w=names.filter(p=>score[p].Total==max).map(esc);
   $('#app').innerHTML=`<h2>🏆 ${w.length>1?'Ισοπαλία: ':'Νικητής: '}${w.join(', ')}</h2><p>με ${max} πόντους</p><button onclick="setup()">Νέο παιχνίδι</button>`;
 }
@@ -149,7 +189,7 @@ const PIPS=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
 function draw(moved=[]){
   const last=left().length==1&&!T.done;
   let h=`<h2>Γύρος ${Math.floor(turn/order.length)+1} από 7: ${esc(player())}</h2><p>${T.roll?`Ριξιά ${T.roll} από 3`:last?'Τελευταίος γύρος, η κατηγορία επιλέγεται αυτόματα.':'Έτοιμος;'}</p><div id="dice">`;
-  h+=T.dice.map((d,i)=>`<button class="die ${T.held[i]?'held':''} ${moved[i]?'roll':''}" onclick="keep(${i})" aria-label="Ζάρι ${T.roll?d:''}" aria-pressed="${T.held[i]}">${[...Array(9)].map((_,p)=>`<i class="${T.roll&&PIPS[d-1].includes(p)?'on':''}"></i>`).join('')}</button>`).join('');
+  h+=T.dice.map((d,i)=>`<button class="die ${T.held[i]?'held':''} ${moved[i]?'roll':''}" onclick="keep(${i})" aria-label="Ζάρι ${d}" aria-pressed="${T.held[i]}"><span class="cube" style="--x:${ROT[d-1][0]}deg;--y:${ROT[d-1][1]}deg">${[0,1,2,3,4,5].map(face).join('')}</span></button>`).join('');
   h+=`</div><p role="status"><b>${T.msg}</b></p>`;
   if(T.done)h+='<button onclick="next()">Συνέχεια</button>';
   else if(!T.roll)h+='<button onclick="roll()">Ρίξε τα ζάρια (Enter)</button>';
